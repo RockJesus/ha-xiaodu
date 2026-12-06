@@ -18,6 +18,11 @@ try:
 except ImportError:  # pragma: no cover - older HA
     probatio = None
 
+try:  # HA 2025.1+ moved the discovery payload model to helpers.service_info
+    from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
+except ImportError:  # pragma: no cover - legacy HA layouts
+    ZeroconfServiceInfo = Any  # type: ignore[assignment,misc]
+
 from .api import XiaoDuAPI
 from .const import (
     CONF_APPLIANCE_TYPES,
@@ -52,6 +57,32 @@ LOGIN_MODE_LABELS = {
     LOGIN_MODE_COOKIE: "Cookie 登录（推荐）",
 }
 
+# Zeroconf discovery (mDNS) — 小度官方没有公开自己的 mDNS 服务名，IANA 也未
+# 注册 dueros/xiaodu，因此监听的服务类型是「私有服务名候选 + Android 底座
+# 常见的 _http._tcp」，再用下面的关键字做严格过滤：只有实例名 / 主机名 /
+# TXT 记录里带小度标识的设备才会弹发现卡片，其余设备一律静默忽略
+# （_http._tcp 会把局域网里所有 HTTP 设备都推过来，不过滤会误报一片）。
+DISCOVERY_KEYWORDS = ("xiaodu", "dueros", "duer", "baidu", "小度")
+
+
+def _service_instance_name(name: str) -> str:
+    """Turn ``小度音箱-1234._http._tcp.local.`` into ``小度音箱-1234``."""
+    return name.split("._", 1)[0] or name
+
+
+def _is_xiaodu_service(
+    name: str, hostname: str, properties: dict[str, Any]
+) -> bool:
+    """Return True when an mDNS record looks like a XiaoDu device."""
+    haystack = " ".join(
+        [
+            name,
+            hostname,
+            " ".join(f"{key}={value}" for key, value in properties.items()),
+        ]
+    ).lower()
+    return any(keyword in haystack for keyword in DISCOVERY_KEYWORDS)
+
 
 class XiaoDuConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for XiaoDu."""
@@ -72,6 +103,10 @@ class XiaoDuConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._pending_password = ""
         self._pending_baiduid = ""
         self._verify_token = ""
+        # Zeroconf discovery context (filled by async_step_zeroconf).
+        self._discovered_name = ""
+        self._discovered_host = ""
+        self._discovered_service = ""
         # Dedicated aiohttp session for this flow (hacs review 2026-10-20):
         # never use HA's shared async_get_clientsession — its cookie jar is
         # shared with the whole instance and accounts would cross over.
@@ -143,6 +178,72 @@ class XiaoDuConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if self._reauth_entry is None:
             return self.async_abort(reason="reconfigure_aborted")
         return await self.async_step_user()
+
+    # ── Zeroconf (mDNS) LAN discovery ────────────────────────────────
+
+    async def async_step_zeroconf(
+        self, discovery_info: ZeroconfServiceInfo
+    ) -> config_entries.ConfigFlowResult:
+        """Handle a device discovered on the LAN via mDNS/zeroconf.
+
+        The integration itself is account based (Baidu cloud), so discovery
+        cannot authenticate anything by itself: it only proves that a XiaoDu
+        device is present on the LAN. Confirming the discovery card therefore
+        hands over to the regular login flow.
+        """
+        name = (getattr(discovery_info, "name", "") or "").strip()
+        hostname = (getattr(discovery_info, "hostname", "") or "").strip()
+        service_type = (getattr(discovery_info, "type", "") or "").strip()
+        properties = getattr(discovery_info, "properties", None) or {}
+
+        if not _is_xiaodu_service(name, hostname, properties):
+            # _http._tcp.local. fires for every HTTP device on the LAN —
+            # silently drop anything without a XiaoDu marker instead of
+            # bothering the user with unrelated discovery cards.
+            return self.async_abort(reason="not_xiaodu")
+
+        instance = _service_instance_name(name)
+        host = str(getattr(discovery_info, "host", None) or hostname or "")
+
+        # One entry already covers every device of the linked account, so a
+        # second discovery card would only create a duplicate entry.
+        if self._async_current_entries():
+            _LOGGER.debug(
+                "Zeroconf: 已有配置条目，忽略发现设备 %s (%s)", instance, host
+            )
+            return self.async_abort(reason="already_configured")
+
+        _LOGGER.info(
+            "Zeroconf 发现疑似小度设备: %s (%s, %s)",
+            instance,
+            host,
+            service_type or name,
+        )
+
+        await self.async_set_unique_id(f"zeroconf_{instance}")
+        self._abort_if_unique_id_configured()
+
+        self._discovered_name = instance
+        self._discovered_host = host
+        self._discovered_service = service_type or name
+        self.context["title_placeholders"] = {"name": instance}
+        return await self.async_step_zeroconf_confirm()
+
+    async def async_step_zeroconf_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Confirm a discovered device, then go on with account login."""
+        if user_input is not None:
+            return await self.async_step_user()
+
+        return self.async_show_form(
+            step_id="zeroconf_confirm",
+            description_placeholders={
+                "name": self._discovered_name,
+                "host": self._discovered_host or "未知",
+                "service": self._discovered_service,
+            },
+        )
 
     # ── Step 1: choose login method ──────────────────────────────────
 

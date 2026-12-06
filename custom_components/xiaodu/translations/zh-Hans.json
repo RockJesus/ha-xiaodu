@@ -1,6 +1,10 @@
 {
   "config": {
     "step": {
+      "zeroconf_confirm": {
+        "title": "发现小度设备",
+        "description": "在局域网发现疑似小度设备：**{name}**（地址 {host}，服务类型 {service}）。\n\n确认后请用同一百度/小度账号登录，集成会读取该账号下的家庭与设备。"
+      },
       "user": {
         "title": "选择登录方式",
         "description": "选择如何登录小度账号。\n\n用户名密码登录：输入百度账号密码，由集成自动完成登录（建议同时填写 BAIDUID 以提高成功率）；\nCookie 登录：手动从浏览器获取 BDUSS Cookie 粘贴。",
@@ -57,7 +61,8 @@
     },
     "abort": {
       "already_configured": "该家庭已经配置过了",
-      "no_house_found": "该账号下没有找到任何家庭"
+      "no_house_found": "该账号下没有找到任何家庭",
+      "not_xiaodu": "该局域网设备不是小度设备，已忽略"
     }
   },
   "options": {

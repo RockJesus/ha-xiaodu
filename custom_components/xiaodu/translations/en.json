@@ -1,6 +1,10 @@
 {
   "config": {
     "step": {
+      "zeroconf_confirm": {
+        "title": "XiaoDu device discovered",
+        "description": "A device that looks like a XiaoDu device was found on your LAN: **{name}** ({host}, service {service}).\n\nConfirm and log in with the same Baidu/XiaoDu account; the integration will read the homes and devices of that account."
+      },
       "user": {
         "title": "Choose Login Method",
         "description": "Choose how to log in to your Xiaodu account.\n\nUsername/password: enter your Baidu credentials and the integration logs in automatically (adding a BAIDUID is strongly recommended for higher success);\nCookie: paste the BDUSS cookie obtained from your browser.",
@@ -57,7 +61,8 @@
     },
     "abort": {
       "already_configured": "This home has already been configured",
-      "no_house_found": "No home was found for this account"
+      "no_house_found": "No home was found for this account",
+      "not_xiaodu": "Not a XiaoDu device, ignored"
     }
   },
   "options": {
