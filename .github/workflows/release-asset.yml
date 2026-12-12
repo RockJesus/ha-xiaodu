@@ -15,7 +15,9 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build release asset
-        run: zip -r -q xiaodu.zip hacs.json README.md custom_components/xiaodu
+        run: |
+          cd custom_components/xiaodu
+          zip -r -q "$GITHUB_WORKSPACE/xiaodu.zip" . -x "*/__pycache__/*"
 
       - name: Attach asset to release
         uses: softprops/action-gh-release@v2
