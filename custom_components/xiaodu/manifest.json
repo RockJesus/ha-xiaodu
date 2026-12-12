@@ -1,6 +1,10 @@
 {
   "domain": "xiaodu",
   "name": "小度智能",
+  "categories": [
+    "ai_voice.voice_assistants",
+    "media_entertainment.speakers_audio"
+  ],
   "codeowners": [
     "@RockJesus"
   ],
@@ -10,14 +14,10 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/RockJesus/ha-xiaodu/issues",
   "requirements": [],
-  "version": "1.4.5",
+  "version": "1.4.6",
   "zeroconf": [
     "_dueros._tcp.local.",
     "_xiaodu._tcp.local.",
     "_http._tcp.local."
-  ],
-  "categories": [
-    "ai_voice.voice_assistants",
-    "media_entertainment.speakers_audio"
   ]
 }
